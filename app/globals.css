@@ -1,26 +1,137 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --rc-bg: #f7faff;
+  --rc-surface: #ffffff;
+  --rc-surface-tint: #ebf2ff;
+  --rc-surface-tint-strong: #dce8ff;
+  --rc-border: #d4e0f3;
+  --rc-text: #1e293b;
+  --rc-text-muted: #475569;
+  --rc-primary: #3b6cd4;
+  --rc-primary-hover: #2f5ec4;
+  --rc-primary-soft: #5b8def;
+  --rc-danger-bg: #fee2e2;
+  --rc-danger-border: #fca5a5;
+  --rc-danger-text: #991b1b;
+  --rc-warn-bg: #fef3c7;
+  --rc-warn-text: #92400e;
+  --rc-success-bg: #d1fae5;
+  --rc-success-text: #047857;
+}
+
+.dark {
+  --rc-bg: #0f172a;
+  --rc-surface: #1e293b;
+  --rc-surface-tint: #1e3a5f;
+  --rc-surface-tint-strong: #264975;
+  --rc-border: #334155;
+  --rc-text: #f1f5f9;
+  --rc-text-muted: #94a3b8;
+  --rc-primary: #5b8def;
+  --rc-primary-hover: #74a0f5;
+  --rc-primary-soft: #93c5fd;
+  --rc-danger-bg: #3b1318;
+  --rc-danger-border: #7f1d1d;
+  --rc-danger-text: #fecaca;
+  --rc-warn-bg: #3b2a10;
+  --rc-warn-text: #fde68a;
+  --rc-success-bg: #0f3529;
+  --rc-success-text: #a7f3d0;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+  scroll-padding-bottom: 6rem;
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--rc-bg);
+  color: var(--rc-text);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+::selection {
+  background-color: #dce8ff;
+  color: #1e293b;
+}
+
+.dark ::selection {
+  background-color: #1e3a5f;
+  color: #f1f5f9;
+}
+
+/* Tailwind v4 preflight resets button cursor to default; restore pointer affordance */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+select:not(:disabled),
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid #2f5ec4;
+  outline-offset: 2px;
+}
+
+.dark :focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
