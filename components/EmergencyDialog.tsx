@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { AlertTriangle, Phone, ShieldAlert, X } from "lucide-react";
 import { SCHOOL_BK_INFO } from "@/lib/seed";
@@ -12,28 +12,27 @@ export function EmergencyDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  if (!open) return null;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none items-end justify-center border-0 bg-slate-950/60 p-0 backdrop:bg-transparent open:flex sm:items-center sm:p-4"
       aria-labelledby="emergency-modal-title"
-      onClick={onClose}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) onClose();
+      }}
     >
       <div
-        className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border border-[var(--rc-danger-border)] bg-[var(--rc-surface)] p-5 sm:p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-[var(--rc-danger-border)] bg-[var(--rc-surface)] p-5 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -115,6 +114,6 @@ export function EmergencyDialog({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

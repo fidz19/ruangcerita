@@ -155,6 +155,13 @@ function TicketEditorForm({
         &ldquo;{ticket.story}&rdquo;
       </blockquote>
 
+      {staff.role !== "admin" && !ticket.assignedTo && (
+        <div className="rounded-xl border border-[var(--rc-border)] bg-[var(--rc-surface-tint)]/60 px-3.5 py-2.5 text-xs text-[var(--rc-text)]">
+          Tiket baru ini belum ditugaskan. Menyimpan pembaruan akan otomatis
+          menugaskannya kepada <strong>{staff.name}</strong>.
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
           <label
@@ -166,7 +173,11 @@ function TicketEditorForm({
           <select
             id="assign-select"
             disabled={staff.role !== "admin"}
-            value={editAssignedTo}
+            value={
+              staff.role !== "admin" && !editAssignedTo
+                ? staff.id
+                : editAssignedTo
+            }
             onChange={(e) => setEditAssignedTo(e.target.value)}
             className="mt-1.5 h-11 w-full rounded-xl border border-[var(--rc-border)] bg-[var(--rc-bg)] px-3 text-sm text-[var(--rc-text)] disabled:opacity-70"
           >
@@ -619,23 +630,25 @@ export function CounselorPanel() {
               </button>
             </form>
 
-            <div className="mt-5 rounded-2xl border border-[var(--rc-border)] bg-[var(--rc-surface-tint)]/50 p-3.5 text-xs text-[var(--rc-text-muted)] space-y-1">
-              <p className="font-bold text-[var(--rc-text)]">
-                Kredensial Uji Coba (Simulasi)
-              </p>
-              <p>
-                PIN Konselor (Bu Sari / Pak Budi / Bu Rina):{" "}
-                <code className="font-mono font-bold text-[var(--rc-primary)]">
-                  bk2026
-                </code>
-              </p>
-              <p>
-                PIN Administrator BK:{" "}
-                <code className="font-mono font-bold text-[var(--rc-primary)]">
-                  admin2026
-                </code>
-              </p>
-            </div>
+            {process.env.NODE_ENV !== "production" && (
+              <div className="mt-5 rounded-2xl border border-[var(--rc-border)] bg-[var(--rc-surface-tint)]/50 p-3.5 text-xs text-[var(--rc-text-muted)] space-y-1">
+                <p className="font-bold text-[var(--rc-text)]">
+                  Kredensial Uji Coba (Simulasi)
+                </p>
+                <p>
+                  PIN Konselor (Bu Sari / Pak Budi / Bu Rina):{" "}
+                  <code className="font-mono font-bold text-[var(--rc-primary)]">
+                    bk2026
+                  </code>
+                </p>
+                <p>
+                  PIN Administrator BK:{" "}
+                  <code className="font-mono font-bold text-[var(--rc-primary)]">
+                    admin2026
+                  </code>
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -827,7 +840,7 @@ export function CounselorPanel() {
                 <p className="text-xs sm:text-sm text-[var(--rc-text-muted)]">
                   {staff.role === "admin"
                     ? "Mode Administrator BK: menampilkan semua tiket masuk untuk pembagian tugas."
-                    : `RBAC Aktif: hanya menampilkan tiket yang ditugaskan ke ${staff.name}.`}
+                    : `RBAC Aktif: menampilkan tiket milik ${staff.name} dan antrean baru masuk.`}
                 </p>
               </div>
               <a
@@ -955,7 +968,7 @@ export function CounselorPanel() {
                   <h2 className="text-sm font-bold text-[var(--rc-text)]">
                     {staff.role === "admin"
                       ? "Semua Tiket Masuk"
-                      : "Tiket Ditugaskan ke Anda (RBAC Aktif)"}
+                      : "Tiket Anda & Antrean Baru"}
                   </h2>
                   <span className="text-xs font-mono text-[var(--rc-text-muted)] tabular-nums">
                     {tickets.length} tiket
@@ -998,6 +1011,7 @@ export function CounselorPanel() {
                           <p className="mt-0.5 text-xs text-[var(--rc-text-muted)]">
                             {t.category} • {t.counselingMode}{" "}
                             {t.commMethod === "WhatsApp" ? "WA" : "Email"}
+                            {!t.assignedTo ? " • Belum Ditugaskan" : ""}
                             {t.isDemo ? " • Simulasi" : ""}
                           </p>
                         </button>

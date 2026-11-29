@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { COUNSELORS, INITIAL_ARTICLES, INITIAL_TICKETS } from "./seed";
@@ -19,8 +20,7 @@ interface StoreState {
 
 const DATA_DIR = path.join(process.cwd(), ".data");
 const DATA_FILE = path.join(DATA_DIR, "ruangcerita.json");
-
-let memoryFallback: StoreState | null = null;
+// shortcut: one persistent server only; use shared storage for multi-instance or serverless deployments.
 
 function createInitialState(): StoreState {
   return {
@@ -30,36 +30,29 @@ function createInitialState(): StoreState {
 }
 
 function readState(): StoreState {
-  try {
-    if (fs.existsSync(DATA_FILE)) {
-      const raw = fs.readFileSync(DATA_FILE, "utf8");
-      const parsed = JSON.parse(raw) as StoreState;
-      if (Array.isArray(parsed.tickets) && Array.isArray(parsed.articles)) {
-        memoryFallback = parsed;
-        return parsed;
-      }
-    }
-  } catch {
-    // Fall back to memory store if filesystem is unavailable
+  if (!fs.existsSync(DATA_FILE)) {
+    const initial = createInitialState();
+    writeState(initial);
+    return initial;
   }
 
-  if (!memoryFallback) {
-    memoryFallback = createInitialState();
-    writeState(memoryFallback);
+  const parsed: unknown = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !Array.isArray((parsed as StoreState).tickets) ||
+    !Array.isArray((parsed as StoreState).articles)
+  ) {
+    throw new Error("Ruang Cerita data file has an invalid format.");
   }
-  return memoryFallback;
+  return parsed as StoreState;
 }
 
 function writeState(state: StoreState): void {
-  memoryFallback = state;
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2), "utf8");
-  } catch {
-    // Keep memoryFallback updated on read-only environments
-  }
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temporaryFile = `${DATA_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(temporaryFile, JSON.stringify(state, null, 2), "utf8");
+  fs.renameSync(temporaryFile, DATA_FILE);
 }
 
 export function getCounselorById(id: string | null): Counselor | undefined {
@@ -80,22 +73,6 @@ export function formatShortWib(isoString: string): string {
   } catch {
     return isoString;
   }
-}
-
-export function normalizeWhatsappNumber(raw: string): string {
-  const digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("0")) {
-    return `62${digits.slice(1)}`;
-  }
-  if (digits.startsWith("62")) {
-    return digits;
-  }
-  return digits;
-}
-
-export function buildWhatsAppLink(phone: string, text: string): string {
-  const normalized = normalizeWhatsappNumber(phone);
-  return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
 }
 
 export function listTickets(): Ticket[] {
@@ -146,18 +123,18 @@ export interface CreateTicketInput {
 
 export function createTicket(input: CreateTicketInput): Ticket {
   const state = readState();
-  const existingCodes = new Set(state.tickets.map((t) => t.code));
+  const existingCodes = new Set(state.tickets.map((t) => t.code.toUpperCase()));
   let code = "";
-  for (let i = 0; i < 20; i++) {
-    const suffix = Math.floor(1000 + Math.random() * 9000);
-    const candidate = `RCD-2026-${suffix}`;
+  for (let i = 0; i < 30; i++) {
+    const num = crypto.randomInt(1000, 10000);
+    const candidate = `RC-${num}`;
     if (!existingCodes.has(candidate)) {
       code = candidate;
       break;
     }
   }
   if (!code) {
-    code = `RCD-2026-${Date.now().toString().slice(-4)}`;
+    code = `RC-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
   }
 
   const now = new Date().toISOString();

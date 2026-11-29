@@ -32,7 +32,7 @@ export function HomePortal() {
       return;
     }
 
-    if (/^RCD-/i.test(q)) {
+    if (/^RCD?-/i.test(q)) {
       router.push(`/tiket?kode=${encodeURIComponent(q.toUpperCase())}`);
       return;
     }
@@ -63,8 +63,7 @@ export function HomePortal() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-            placeholder="Cari tips stres, jadwal BK, atau kode tiket (misal RCD-2026-0412)..."
+            placeholder="Cari tips stres, jadwal BK, atau kode tiket (misal RC-4821)..."
             className="h-12 w-full rounded-2xl border border-[var(--rc-border)] bg-[var(--rc-surface)] pl-11 pr-24 text-sm text-[var(--rc-text)] placeholder:text-[var(--rc-text-muted)] shadow-xs transition-colors focus:border-[var(--rc-primary)] focus:outline-none"
           />
           <button

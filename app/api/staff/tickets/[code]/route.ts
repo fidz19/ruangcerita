@@ -31,8 +31,12 @@ export async function PATCH(
     );
   }
 
-  // RBAC: Counselors can only modify tickets assigned to them
-  if (staff.role !== "admin" && existing.assignedTo !== staff.id) {
+  // RBAC: Counselors can modify tickets assigned to them or claim unassigned tickets
+  if (
+    staff.role !== "admin" &&
+    existing.assignedTo !== null &&
+    existing.assignedTo !== staff.id
+  ) {
     return NextResponse.json(
       { error: "Anda tidak memiliki akses ke tiket ini." },
       { status: 403 }
@@ -54,12 +58,16 @@ export async function PATCH(
       );
     }
 
+    const resolvedAssignedTo =
+      staff.role === "admin"
+        ? body.assignedTo
+        : existing.assignedTo === null
+          ? staff.id
+          : existing.assignedTo;
+
     const updated = updateTicket(code, {
       status: body.status,
-      assignedTo:
-        staff.role === "admin" || body.assignedTo === staff.id
-          ? body.assignedTo
-          : existing.assignedTo,
+      assignedTo: resolvedAssignedTo,
       scheduledInfo: body.scheduledInfo,
       internalNotes: body.internalNotes,
     });

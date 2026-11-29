@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -107,6 +107,8 @@ export function EdukasiView() {
   const [articles, setArticles] = useState<EducationArticle[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const articleDialogRef = useRef<HTMLDialogElement>(null);
+  const articleTriggerRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState(initialQ);
   const [selectedCat, setSelectedCat] = useState<string>("Semua");
   const [activeArticle, setActiveArticle] = useState<EducationArticle | null>(
@@ -142,11 +144,11 @@ export function EdukasiView() {
 
   useEffect(() => {
     if (!activeArticle) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setActiveArticle(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    articleDialogRef.current?.showModal();
+  }, [activeArticle]);
+
+  useEffect(() => {
+    if (!activeArticle) articleTriggerRef.current?.focus();
   }, [activeArticle]);
 
   const filtered = useMemo(() => {
@@ -296,7 +298,10 @@ export function EdukasiView() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveArticle(art)}
+                  onClick={(event) => {
+                    articleTriggerRef.current = event.currentTarget;
+                    setActiveArticle(art);
+                  }}
                   className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[var(--rc-primary)] px-5 text-sm font-bold text-white hover:bg-[var(--rc-primary-hover)]"
                 >
                   Baca
@@ -319,12 +324,14 @@ export function EdukasiView() {
 
       {/* Article Reader Modal */}
       {activeArticle && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
+        <dialog
+          ref={articleDialogRef}
+          className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none items-end justify-center border-0 bg-slate-950/60 p-0 backdrop:bg-transparent open:flex sm:items-center sm:p-4"
           aria-labelledby="article-modal-title"
-          onClick={() => setActiveArticle(null)}
+          onClose={() => setActiveArticle(null)}
+          onClick={(event) => {
+            if (event.target === articleDialogRef.current) setActiveArticle(null);
+          }}
         >
           <div
             className="max-h-[90vh] w-full sm:max-w-xl overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[var(--rc-border)] bg-[var(--rc-surface)] p-5 sm:p-7 shadow-xl"
@@ -399,7 +406,7 @@ export function EdukasiView() {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
 
       <EmergencyDialog

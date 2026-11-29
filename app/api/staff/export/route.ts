@@ -29,7 +29,9 @@ export async function GET() {
   const tickets =
     staff.role === "admin"
       ? listTickets()
-      : listTickets().filter((t) => t.assignedTo === staff.id);
+      : listTickets().filter(
+          (t) => t.assignedTo === staff.id || t.assignedTo === null
+        );
 
   const header = [
     "Tanggal",

@@ -18,9 +18,12 @@ export async function GET(request: Request) {
 
   let tickets = listTickets();
 
-  // RBAC: Counselors only see tickets assigned to them; Admins see all tickets
+  // RBAC: Counselors see tickets assigned to them and unassigned incoming tickets;
+  // once assigned to a specific counselor, other counselors cannot view it.
   if (staff.role !== "admin") {
-    tickets = tickets.filter((t) => t.assignedTo === staff.id);
+    tickets = tickets.filter(
+      (t) => t.assignedTo === staff.id || t.assignedTo === null
+    );
   }
 
   const scopedAll = tickets;

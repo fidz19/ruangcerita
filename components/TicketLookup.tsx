@@ -143,10 +143,7 @@ export function TicketLookup() {
                 type="text"
                 value={inputCode}
                 onChange={(e) => setInputCode(e.target.value)}
-                onInput={(e) =>
-                  setInputCode((e.target as HTMLInputElement).value)
-                }
-                placeholder="Contoh: RCD-2026-0412"
+                placeholder="Contoh: RC-4821 atau RCD-2026-0412"
                 className="h-12 w-full rounded-xl border border-[var(--rc-border)] bg-[var(--rc-surface)] pl-10 pr-3 font-mono text-sm font-semibold uppercase text-[var(--rc-text)] placeholder:font-sans placeholder:normal-case placeholder:font-normal placeholder:text-[var(--rc-text-muted)] focus:border-[var(--rc-primary)] focus:outline-none"
               />
             </div>

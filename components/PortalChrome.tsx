@@ -24,7 +24,7 @@ const NAV_ITEMS = [
   { href: "/info-bk", label: "Info BK", icon: Info },
 ];
 
-export function handleQuickExit() {
+function handleQuickExit() {
   // Replace history entry so back button does not immediately return to sensitive view
   window.location.replace("https://www.google.com");
 }

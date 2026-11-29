@@ -276,6 +276,7 @@ export function CurhatWizard() {
                   type="text"
                   required
                   minLength={2}
+                  maxLength={100}
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
                   placeholder="Contoh: Nadia Putri"
@@ -294,6 +295,7 @@ export function CurhatWizard() {
                   id="studentClass"
                   type="text"
                   required
+                  maxLength={40}
                   value={studentClass}
                   onChange={(e) => setStudentClass(e.target.value)}
                   placeholder="Contoh: VIII-B / XI IPA 1"
@@ -344,13 +346,14 @@ export function CurhatWizard() {
                   Ringkasan Cerita <span className="text-[var(--rc-danger-text)]">*</span>
                 </label>
                 <span className="text-xs text-[var(--rc-text-muted)] tabular-nums">
-                  {story.length} karakter
+                  {story.length}/3000 karakter
                 </span>
               </div>
               <textarea
                 id="story"
                 required
                 minLength={10}
+                maxLength={3000}
                 rows={4}
                 value={story}
                 onChange={(e) => setStory(e.target.value)}
@@ -441,6 +444,7 @@ export function CurhatWizard() {
                   id="contactInfo"
                   type={commMethod === "WhatsApp" ? "tel" : "email"}
                   required
+                  maxLength={254}
                   value={contactInfo}
                   onChange={(e) => setContactInfo(e.target.value)}
                   placeholder={
@@ -463,6 +467,7 @@ export function CurhatWizard() {
                   id="preferredTime"
                   type="text"
                   required
+                  maxLength={120}
                   value={preferredTime}
                   onChange={(e) => setPreferredTime(e.target.value)}
                   placeholder="Contoh: Jam istirahat ke-2 / Pulang sekolah (15.00)"
