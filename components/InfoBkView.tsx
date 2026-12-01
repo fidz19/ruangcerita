@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -11,12 +11,33 @@ import {
   UserRound,
 } from "lucide-react";
 import { COUNSELORS, SCHOOL_BK_INFO } from "@/lib/seed";
+import { Counselor } from "@/lib/types";
 import { EmergencyDialog } from "./EmergencyDialog";
 import { PortalChrome } from "./PortalChrome";
 
 export function InfoBkView() {
   const [emergencyOpen, setEmergencyOpen] = useState(false);
-  const piketCounselors = COUNSELORS.filter((c) => c.role === "konselor");
+  const [counselors, setCounselors] = useState<Counselor[]>(COUNSELORS);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/counselors")
+      .then(async (res) => {
+        if (!active || !res.ok) return;
+        const data = (await res.json()) as { counselors?: Counselor[] };
+        if (data.counselors) {
+          setCounselors(data.counselors);
+        }
+      })
+      .catch(() => {
+        // Keep initial seed counselors if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const piketCounselors = counselors.filter((c) => c.role === "konselor");
 
   return (
     <PortalChrome title="Info BK" showBack backHref="/">

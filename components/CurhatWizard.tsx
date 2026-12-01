@@ -13,17 +13,16 @@ import {
   ShieldCheck,
   Ticket,
 } from "lucide-react";
-import { CommMethod, CounselingMode, ProblemCategory } from "@/lib/types";
+import {
+  CommMethod,
+  CounselingMode,
+  PROBLEM_CATEGORIES,
+  ProblemCategory,
+} from "@/lib/types";
 import { EmergencyDialog } from "./EmergencyDialog";
 import { PortalChrome } from "./PortalChrome";
 
-const CATEGORIES: ProblemCategory[] = [
-  "Belajar",
-  "Pertemanan",
-  "Keluarga",
-  "Pengembangan Diri",
-  "Lainnya",
-];
+const CATEGORIES: readonly ProblemCategory[] = PROBLEM_CATEGORIES;
 
 export function CurhatWizard() {
   const [step, setStep] = useState<"consent" | "form" | "success">("consent");

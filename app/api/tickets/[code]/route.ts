@@ -13,7 +13,7 @@ export async function GET(
     );
   }
 
-  const ticket = getPublicTicketByCode(code);
+  const ticket = await getPublicTicketByCode(code);
   if (!ticket) {
     return NextResponse.json(
       {

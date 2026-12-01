@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const status = searchParams.get("status") || "Semua";
   const days = Number(searchParams.get("days") || "0");
 
-  let tickets = listTickets();
+  let tickets = await listTickets();
 
   // RBAC: Counselors see tickets assigned to them and unassigned incoming tickets;
   // once assigned to a specific counselor, other counselors cannot view it.

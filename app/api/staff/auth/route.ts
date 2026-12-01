@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     const counselorId = String(body.counselorId ?? "");
     const pin = String(body.pin ?? "");
 
-    const staff = verifyStaffCredentials(counselorId, pin);
+    const staff = await verifyStaffCredentials(counselorId, pin);
     if (!staff) {
       return NextResponse.json(
         { error: "Akun atau PIN akses BK tidak sesuai." },

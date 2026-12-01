@@ -23,7 +23,7 @@ export async function PATCH(
   }
 
   const { code } = await context.params;
-  const existing = getTicketByCode(code);
+  const existing = await getTicketByCode(code);
   if (!existing) {
     return NextResponse.json(
       { error: "Tiket tidak ditemukan." },
@@ -65,7 +65,7 @@ export async function PATCH(
           ? staff.id
           : existing.assignedTo;
 
-    const updated = updateTicket(code, {
+    const updated = await updateTicket(code, {
       status: body.status,
       assignedTo: resolvedAssignedTo,
       scheduledInfo: body.scheduledInfo,

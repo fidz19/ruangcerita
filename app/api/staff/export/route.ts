@@ -1,20 +1,7 @@
+import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { getAuthenticatedStaff } from "@/lib/auth";
 import { listTickets } from "@/lib/store";
-
-function inferLevel(studentClass: string): string {
-  const upper = studentClass.toUpperCase();
-  if (/\b(VII|VIII|IX|7|8|9)\b/.test(upper)) return "SMP";
-  if (/\b(X|XI|XII|10|11|12)\b/.test(upper)) return "SMA/SMK";
-  return "Lainnya";
-}
-
-function escapeCsv(value: string): string {
-  if (/[",\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
 
 export async function GET() {
   const staff = await getAuthenticatedStaff();
@@ -25,43 +12,60 @@ export async function GET() {
     );
   }
 
-  // B-05: Anonymous statistics export (never includes student identity, contact, story, or private notes)
+  const allTickets = await listTickets();
   const tickets =
     staff.role === "admin"
-      ? listTickets()
-      : listTickets().filter(
+      ? allTickets
+      : allTickets.filter(
           (t) => t.assignedTo === staff.id || t.assignedTo === null
         );
 
-  const header = [
-    "Tanggal",
-    "Jenjang Agregat",
-    "Kategori Masalah",
-    "Pilihan Konseling",
-    "Status Tindak Lanjut",
-    "Jenis Data",
-  ].join(",");
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Ruang Cerita Digital";
+  workbook.created = new Date();
 
-  const rows = tickets.map((t) => {
-    const dateOnly = t.createdAt.slice(0, 10);
-    return [
-      escapeCsv(dateOnly),
-      escapeCsv(inferLevel(t.studentClass)),
-      escapeCsv(t.category),
-      escapeCsv(t.counselingMode),
-      escapeCsv(t.status),
-      escapeCsv(t.isDemo ? "Simulasi" : "Aktif"),
-    ].join(",");
+  const sheet = workbook.addWorksheet("Rekap Konseling");
+  sheet.columns = [
+    { header: "No", key: "no", width: 6 },
+    { header: "Nama Siswa", key: "studentName", width: 24 },
+    { header: "Kelas", key: "studentClass", width: 14 },
+    { header: "Kategori Masalah", key: "category", width: 20 },
+    { header: "Masalah yang Dihadapi", key: "story", width: 52 },
+    { header: "Status Penanganan", key: "status", width: 20 },
+    { header: "Tanggal Laporan", key: "createdAt", width: 16 },
+  ];
+
+  const headerRow = sheet.getRow(1);
+  headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+  headerRow.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF3B6CD4" },
+  };
+  headerRow.alignment = { vertical: "middle", horizontal: "left" };
+  headerRow.height = 24;
+
+  tickets.forEach((t, index) => {
+    const row = sheet.addRow({
+      no: index + 1,
+      studentName: t.studentName,
+      studentClass: t.studentClass,
+      category: t.category,
+      story: t.story,
+      status: t.status,
+      createdAt: t.createdAt.slice(0, 10),
+    });
+    row.alignment = { vertical: "top", wrapText: true };
   });
 
-  const csv = [header, ...rows].join("\n");
-
-  return new NextResponse(csv, {
+  const buffer = await workbook.xlsx.writeBuffer();
+  return new NextResponse(Buffer.from(buffer), {
     status: 200,
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Type":
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition":
-        'attachment; filename="rekap-anonim-ruang-cerita.csv"',
+        'attachment; filename="rekap-konseling-ruang-cerita.xlsx"',
     },
   });
 }

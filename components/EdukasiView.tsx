@@ -15,17 +15,11 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { EducationArticle } from "@/lib/types";
+import { EducationArticle, PROBLEM_CATEGORIES } from "@/lib/types";
 import { EmergencyDialog } from "./EmergencyDialog";
 import { PortalChrome } from "./PortalChrome";
 
-const FILTER_CATEGORIES = [
-  "Semua",
-  "Belajar",
-  "Pertemanan",
-  "Pengembangan Diri",
-  "Keluarga",
-] as const;
+const FILTER_CATEGORIES = ["Semua", ...PROBLEM_CATEGORIES] as const;
 
 function BreathingTimer478() {
   const [running, setRunning] = useState(false);

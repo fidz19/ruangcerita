@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { COUNSELORS } from "./seed";
+import {
+  getStoredCounselorById,
+  sanitizeCounselor,
+  verifyPasswordHash,
+} from "./store";
 import { Counselor } from "./types";
 
 export const STAFF_COOKIE_NAME = "rc_bk_session";
@@ -26,10 +30,24 @@ function sign(payload: string, secret: string): string {
     .digest("base64url");
 }
 
-export function verifyStaffCredentials(
+export async function verifyStaffCredentials(
   counselorId: string,
   pin: string
-): Counselor | null {
+): Promise<Counselor | null> {
+  if (!getSecret()) return null;
+
+  const counselor = await getStoredCounselorById(counselorId);
+  if (!counselor) return null;
+
+  // Dynamically created counselors (or seeded accounts whose password was updated by Admin)
+  if (counselor.passwordHash) {
+    if (!verifyPasswordHash(pin.trim(), counselor.passwordHash)) {
+      return null;
+    }
+    return sanitizeCounselor(counselor);
+  }
+
+  // Seeded default accounts checked against environment-configured PINs
   const expectedPin = STAFF_CREDENTIALS[counselorId];
   if (
     !expectedPin ||
@@ -38,12 +56,11 @@ export function verifyStaffCredentials(
       Object.entries(STAFF_CREDENTIALS).some(
         ([id, value]) => id !== counselorId && value === expectedPin
       )) ||
-    !getSecret() ||
     pin.trim() !== expectedPin
   ) {
     return null;
   }
-  return COUNSELORS.find((c) => c.id === counselorId) ?? null;
+  return sanitizeCounselor(counselor);
 }
 
 export function createStaffToken(counselorId: string): string {
@@ -62,7 +79,9 @@ export function createStaffToken(counselorId: string): string {
   return `${payload}.${sig}`;
 }
 
-export function parseStaffToken(token: string | undefined): Counselor | null {
+export async function parseStaffToken(
+  token: string | undefined
+): Promise<Counselor | null> {
   if (!token) return null;
   const secret = getSecret();
   if (!secret) return null;
@@ -82,7 +101,8 @@ export function parseStaffToken(token: string | undefined): Counselor | null {
       Buffer.from(payload, "base64url").toString("utf8")
     ) as { id: string; exp: number };
     if (!decoded.exp || decoded.exp < Date.now()) return null;
-    return COUNSELORS.find((c) => c.id === decoded.id) ?? null;
+    const counselor = await getStoredCounselorById(decoded.id);
+    return counselor ? sanitizeCounselor(counselor) : null;
   } catch {
     return null;
   }

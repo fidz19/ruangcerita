@@ -15,7 +15,7 @@ export async function GET() {
       { status: 401 }
     );
   }
-  return NextResponse.json({ articles: listArticles(true) });
+  return NextResponse.json({ articles: await listArticles(true) });
 }
 
 export async function POST(request: Request) {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const saved = createOrUpdateArticle({
+    const saved = await createOrUpdateArticle({
       id: body.id,
       category: body.category,
       title: body.title,
@@ -74,7 +74,7 @@ export async function DELETE(request: Request) {
     );
   }
 
-  const deleted = deleteArticle(id);
+  const deleted = await deleteArticle(id);
   if (!deleted) {
     return NextResponse.json(
       { error: "Artikel tidak ditemukan." },

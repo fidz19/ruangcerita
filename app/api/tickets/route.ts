@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
 import { createTicket } from "@/lib/store";
-import { CommMethod, CounselingMode, ProblemCategory } from "@/lib/types";
+import {
+  CommMethod,
+  CounselingMode,
+  PROBLEM_CATEGORIES,
+  ProblemCategory,
+} from "@/lib/types";
 
-const VALID_CATEGORIES: ProblemCategory[] = [
-  "Belajar",
-  "Pertemanan",
-  "Keluarga",
-  "Pengembangan Diri",
-  "Lainnya",
-];
+const VALID_CATEGORIES: readonly ProblemCategory[] = PROBLEM_CATEGORIES;
 const VALID_MODES: CounselingMode[] = ["Online", "Offline"];
 const VALID_METHODS: CommMethod[] = ["WhatsApp", "Email"];
 const MAX_BODY_BYTES = 16 * 1024;
@@ -193,7 +192,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const ticket = createTicket({
+    const ticket = await createTicket({
       studentName,
       studentClass,
       category,

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { get as getBlob, put as putBlob } from "@vercel/blob";
 import { COUNSELORS, INITIAL_ARTICLES, INITIAL_TICKETS } from "./seed";
 import {
   CommMethod,
@@ -9,6 +10,7 @@ import {
   EducationArticle,
   ProblemCategory,
   PublicTicketStatus,
+  StoredCounselor,
   Ticket,
   TicketStatus,
 } from "./types";
@@ -16,48 +18,262 @@ import {
 interface StoreState {
   tickets: Ticket[];
   articles: EducationArticle[];
+  counselors: StoredCounselor[];
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_DIR = process.env.VERCEL
+  ? path.join("/tmp", "ruangcerita-data")
+  : path.join(process.cwd(), ".data");
 const DATA_FILE = path.join(DATA_DIR, "ruangcerita.json");
-// shortcut: one persistent server only; use shared storage for multi-instance or serverless deployments.
+const BLOB_PATH = "ruangcerita-state.json";
+
+let memoryFallback: StoreState | null = null;
+
+function hasBlobConfig(): boolean {
+  return Boolean(
+    process.env.BLOB_READ_WRITE_TOKEN ||
+      (process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN)
+  );
+}
 
 function createInitialState(): StoreState {
   return {
     tickets: structuredClone(INITIAL_TICKETS),
     articles: structuredClone(INITIAL_ARTICLES),
+    counselors: structuredClone(COUNSELORS),
   };
 }
 
-function readState(): StoreState {
-  if (!fs.existsSync(DATA_FILE)) {
-    const initial = createInitialState();
-    writeState(initial);
-    return initial;
-  }
-
-  const parsed: unknown = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    !Array.isArray((parsed as StoreState).tickets) ||
-    !Array.isArray((parsed as StoreState).articles)
-  ) {
-    throw new Error("Ruang Cerita data file has an invalid format.");
-  }
-  return parsed as StoreState;
+function normalizeLoadedState(raw: Partial<StoreState>): StoreState {
+  return {
+    tickets: Array.isArray(raw.tickets)
+      ? raw.tickets
+      : structuredClone(INITIAL_TICKETS),
+    articles: Array.isArray(raw.articles)
+      ? raw.articles
+      : structuredClone(INITIAL_ARTICLES),
+    counselors: Array.isArray(raw.counselors)
+      ? raw.counselors
+      : structuredClone(COUNSELORS),
+  };
 }
 
-function writeState(state: StoreState): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const temporaryFile = `${DATA_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(temporaryFile, JSON.stringify(state, null, 2), "utf8");
-  fs.renameSync(temporaryFile, DATA_FILE);
+async function readState(): Promise<StoreState> {
+  if (hasBlobConfig()) {
+    try {
+      const result = await getBlob(BLOB_PATH, {
+        access: "private",
+        useCache: false,
+      });
+      if (result && result.statusCode === 200 && result.stream) {
+        const rawText = await new Response(result.stream).text();
+        const parsed = JSON.parse(rawText) as Partial<StoreState>;
+        if (parsed && typeof parsed === "object") {
+          memoryFallback = normalizeLoadedState(parsed);
+          return memoryFallback;
+        }
+      }
+      const initial = createInitialState();
+      await writeState(initial);
+      return initial;
+    } catch {
+      // Fall through to local/memory fallback if Blob call fails temporarily
+    }
+  }
+
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const parsed: unknown = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as StoreState).tickets) &&
+        Array.isArray((parsed as StoreState).articles)
+      ) {
+        memoryFallback = normalizeLoadedState(parsed as Partial<StoreState>);
+        return memoryFallback;
+      }
+    }
+  } catch {
+    // Fall back to in-memory seed if filesystem read fails
+  }
+
+  if (!memoryFallback) {
+    memoryFallback = createInitialState();
+    await writeState(memoryFallback);
+  }
+  return memoryFallback;
 }
 
-export function getCounselorById(id: string | null): Counselor | undefined {
+async function writeState(state: StoreState): Promise<void> {
+  memoryFallback = state;
+
+  if (hasBlobConfig()) {
+    try {
+      await putBlob(BLOB_PATH, JSON.stringify(state, null, 2), {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "application/json",
+      });
+      return;
+    } catch {
+      // Fall back to local disk if Blob write fails
+    }
+  }
+
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const temporaryFile = `${DATA_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(temporaryFile, JSON.stringify(state, null, 2), "utf8");
+    fs.renameSync(temporaryFile, DATA_FILE);
+  } catch {
+    // Keep memoryFallback updated on read-only filesystems
+  }
+}
+
+export function sanitizeCounselor(c: StoredCounselor): Counselor {
+  const { passwordHash: _ignored, ...safe } = c;
+  void _ignored;
+  return safe;
+}
+
+export function normalizeWhatsappNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("0")) {
+    return `62${digits.slice(1)}`;
+  }
+  if (digits.startsWith("62")) {
+    return digits;
+  }
+  return digits;
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 32).toString("hex");
+  return `${salt}:${hash}`;
+}
+
+export function verifyPasswordHash(password: string, stored: string): boolean {
+  const parts = stored.split(":");
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  const actualBuf = crypto.scryptSync(password, salt, 32);
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export async function listCounselors(): Promise<Counselor[]> {
+  const state = await readState();
+  return state.counselors.map(sanitizeCounselor);
+}
+
+export async function getStoredCounselorById(
+  id: string | null
+): Promise<StoredCounselor | undefined> {
   if (!id) return undefined;
-  return COUNSELORS.find((c) => c.id === id);
+  const state = await readState();
+  return state.counselors.find((c) => c.id === id);
+}
+
+export async function getCounselorById(
+  id: string | null
+): Promise<Counselor | undefined> {
+  const found = await getStoredCounselorById(id);
+  return found ? sanitizeCounselor(found) : undefined;
+}
+
+export interface CreateCounselorInput {
+  name: string;
+  password: string;
+  whatsapp: string;
+  schedule?: string;
+  room?: string;
+}
+
+export async function createCounselor(
+  input: CreateCounselorInput
+): Promise<Counselor> {
+  const state = await readState();
+  const baseSlug = input.name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 28);
+  let id = baseSlug || "guru-bk";
+  const existingIds = new Set(state.counselors.map((c) => c.id));
+  if (existingIds.has(id)) {
+    id = `${id}-${crypto.randomInt(100, 999)}`;
+  }
+
+  const created: StoredCounselor = {
+    id,
+    name: input.name.trim(),
+    role: "konselor",
+    roleLabel: "Konselor BK",
+    schedule:
+      input.schedule?.trim() || "Senin - Jumat • Sesuai Jadwal Konseling",
+    whatsapp: normalizeWhatsappNumber(input.whatsapp),
+    email: `${id}@sekolah.example.id`,
+    room: input.room?.trim() || "Ruang Konseling BK (Gedung Utama Lt. 1)",
+    isCustom: true,
+    passwordHash: hashPassword(input.password),
+  };
+
+  state.counselors.push(created);
+  await writeState(state);
+  return sanitizeCounselor(created);
+}
+
+export interface UpdateCounselorInput {
+  name?: string;
+  password?: string;
+  whatsapp?: string;
+  schedule?: string;
+  room?: string;
+}
+
+export async function updateCounselor(
+  id: string,
+  patch: UpdateCounselorInput
+): Promise<Counselor | undefined> {
+  const state = await readState();
+  const idx = state.counselors.findIndex((c) => c.id === id);
+  if (idx === -1) return undefined;
+
+  const current = state.counselors[idx];
+  const updated: StoredCounselor = {
+    ...current,
+    name: patch.name?.trim() || current.name,
+    whatsapp: patch.whatsapp
+      ? normalizeWhatsappNumber(patch.whatsapp)
+      : current.whatsapp,
+    schedule: patch.schedule?.trim() || current.schedule,
+    room: patch.room?.trim() || current.room,
+    passwordHash: patch.password
+      ? hashPassword(patch.password)
+      : current.passwordHash,
+  };
+
+  state.counselors[idx] = updated;
+  await writeState(state);
+  return sanitizeCounselor(updated);
+}
+
+export async function deleteCounselor(id: string): Promise<boolean> {
+  const state = await readState();
+  const target = state.counselors.find((c) => c.id === id);
+  if (!target || target.role === "admin") return false;
+
+  state.counselors = state.counselors.filter((c) => c.id !== id);
+  state.tickets = state.tickets.map((t) =>
+    t.assignedTo === id ? { ...t, assignedTo: null } : t
+  );
+  await writeState(state);
+  return true;
 }
 
 export function formatShortWib(isoString: string): string {
@@ -75,25 +291,34 @@ export function formatShortWib(isoString: string): string {
   }
 }
 
-export function listTickets(): Ticket[] {
-  const state = readState();
+export async function listTickets(): Promise<Ticket[]> {
+  const state = await readState();
   return [...state.tickets].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 }
 
-export function getTicketByCode(code: string): Ticket | undefined {
+export async function getTicketByCode(
+  code: string
+): Promise<Ticket | undefined> {
   const normalized = code.trim().toUpperCase();
-  return readState().tickets.find((t) => t.code.toUpperCase() === normalized);
+  const state = await readState();
+  return state.tickets.find((t) => t.code.toUpperCase() === normalized);
 }
 
-export function getPublicTicketByCode(
+export async function getPublicTicketByCode(
   code: string
-): PublicTicketStatus | undefined {
-  const ticket = getTicketByCode(code);
+): Promise<PublicTicketStatus | undefined> {
+  const state = await readState();
+  const normalized = code.trim().toUpperCase();
+  const ticket = state.tickets.find(
+    (t) => t.code.toUpperCase() === normalized
+  );
   if (!ticket) return undefined;
 
-  const counselor = getCounselorById(ticket.assignedTo);
+  const counselor = ticket.assignedTo
+    ? state.counselors.find((c) => c.id === ticket.assignedTo)
+    : undefined;
   return {
     code: ticket.code,
     category: ticket.category,
@@ -121,8 +346,8 @@ export interface CreateTicketInput {
   preferredTime: string;
 }
 
-export function createTicket(input: CreateTicketInput): Ticket {
-  const state = readState();
+export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
+  const state = await readState();
   const existingCodes = new Set(state.tickets.map((t) => t.code.toUpperCase()));
   let code = "";
   for (let i = 0; i < 30; i++) {
@@ -165,7 +390,7 @@ export function createTicket(input: CreateTicketInput): Ticket {
   };
 
   state.tickets.unshift(ticket);
-  writeState(state);
+  await writeState(state);
   return ticket;
 }
 
@@ -176,11 +401,11 @@ export interface UpdateTicketInput {
   internalNotes?: string;
 }
 
-export function updateTicket(
+export async function updateTicket(
   code: string,
   patch: UpdateTicketInput
-): Ticket | undefined {
-  const state = readState();
+): Promise<Ticket | undefined> {
+  const state = await readState();
   const idx = state.tickets.findIndex(
     (t) => t.code.toUpperCase() === code.trim().toUpperCase()
   );
@@ -201,7 +426,9 @@ export function updateTicket(
       : current.internalNotes;
 
   const timeline = [...current.timeline];
-  const counselor = getCounselorById(nextAssigned);
+  const counselor = nextAssigned
+    ? state.counselors.find((c) => c.id === nextAssigned)
+    : undefined;
 
   if (nextStatus !== current.status || nextAssigned !== current.assignedTo) {
     let note = `Status diperbarui ke ${nextStatus} • ${formatShortWib(now)}`;
@@ -234,21 +461,23 @@ export function updateTicket(
   };
 
   state.tickets[idx] = updated;
-  writeState(state);
+  await writeState(state);
   return updated;
 }
 
-export function listArticles(includeUnpublished = false): EducationArticle[] {
-  const state = readState();
+export async function listArticles(
+  includeUnpublished = false
+): Promise<EducationArticle[]> {
+  const state = await readState();
   return state.articles.filter((a) => includeUnpublished || a.published);
 }
 
-export function createOrUpdateArticle(
+export async function createOrUpdateArticle(
   article: Omit<EducationArticle, "id" | "slug" | "updatedAt"> & {
     id?: string;
   }
-): EducationArticle {
-  const state = readState();
+): Promise<EducationArticle> {
+  const state = await readState();
   const now = new Date().toISOString();
   const slugBase = article.title
     .toLowerCase()
@@ -267,7 +496,7 @@ export function createOrUpdateArticle(
         updatedAt: now,
       };
       state.articles[idx] = updated;
-      writeState(state);
+      await writeState(state);
       return updated;
     }
   }
@@ -286,15 +515,15 @@ export function createOrUpdateArticle(
   };
 
   state.articles.unshift(created);
-  writeState(state);
+  await writeState(state);
   return created;
 }
 
-export function deleteArticle(id: string): boolean {
-  const state = readState();
+export async function deleteArticle(id: string): Promise<boolean> {
+  const state = await readState();
   const next = state.articles.filter((a) => a.id !== id);
   if (next.length === state.articles.length) return false;
   state.articles = next;
-  writeState(state);
+  await writeState(state);
   return true;
 }

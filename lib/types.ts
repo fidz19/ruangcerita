@@ -1,9 +1,11 @@
-export type ProblemCategory =
-  | "Belajar"
-  | "Pertemanan"
-  | "Keluarga"
-  | "Pengembangan Diri"
-  | "Lainnya";
+export const PROBLEM_CATEGORIES = [
+  "Masalah Pribadi",
+  "Sosial",
+  "Belajar",
+  "Karir",
+] as const;
+
+export type ProblemCategory = (typeof PROBLEM_CATEGORIES)[number];
 
 export type CounselingMode = "Online" | "Offline";
 
@@ -26,6 +28,11 @@ export interface Counselor {
   whatsapp: string;
   email: string;
   room: string;
+  isCustom?: boolean;
+}
+
+export interface StoredCounselor extends Counselor {
+  passwordHash?: string;
 }
 
 export interface TimelineEvent {
@@ -73,7 +80,7 @@ export interface PublicTicketStatus {
 export interface EducationArticle {
   id: string;
   slug: string;
-  category: Exclude<ProblemCategory, "Lainnya">;
+  category: ProblemCategory;
   title: string;
   summary: string;
   readTime: string;
