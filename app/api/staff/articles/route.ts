@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readLimitedJson } from "@/lib/request";
 import { getAuthenticatedStaff } from "@/lib/auth";
 import {
   createOrUpdateArticle,
@@ -28,10 +29,19 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as Partial<EducationArticle>;
-    if (!body.title || !body.summary || !body.category || !body.body) {
+    const body = (await readLimitedJson(request, 64 * 1024)) as Partial<EducationArticle>;
+    if (
+      typeof body.title !== "string" || body.title.trim().length < 1 || body.title.length > 120 ||
+      typeof body.summary !== "string" || body.summary.trim().length < 1 || body.summary.length > 500 ||
+      typeof body.category !== "string" || !["Masalah Pribadi", "Sosial", "Belajar", "Karir"].includes(body.category) ||
+      typeof body.body !== "string" || body.body.trim().length < 1 || body.body.length > 20000 ||
+      (body.id !== undefined && typeof body.id !== "string") ||
+      (body.steps !== undefined && (!Array.isArray(body.steps) || body.steps.some((step) => typeof step !== "string" || step.length > 500))) ||
+      (body.published !== undefined && typeof body.published !== "boolean") ||
+      (body.readTime !== undefined && (typeof body.readTime !== "string" || body.readTime.length > 40))
+    ) {
       return NextResponse.json(
-        { error: "Judul, ringkasan, kategori, dan isi materi wajib diisi." },
+        { error: "Data artikel tidak valid atau melebihi batas panjang." },
         { status: 400 }
       );
     }

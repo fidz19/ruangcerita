@@ -9,19 +9,17 @@ import { Counselor } from "./types";
 
 export const STAFF_COOKIE_NAME = "rc_bk_session";
 
-const isProduction = process.env.NODE_ENV === "production";
 const STAFF_CREDENTIALS: Record<string, string> = {
-  "bu-sari": process.env.BK_BU_SARI_PIN || (isProduction ? "" : "bk2026"),
-  "pak-budi": process.env.BK_PAK_BUDI_PIN || (isProduction ? "" : "bk2026"),
-  "bu-rina": process.env.BK_BU_RINA_PIN || (isProduction ? "" : "bk2026"),
-  "koordinator-bk": process.env.BK_ADMIN_PIN || (isProduction ? "" : "admin2026"),
+  "koordinator-bk": process.env.BK_ADMIN_PIN || "",
 };
 
 function getSecret(): string | null {
   const secret = process.env.BK_SESSION_SECRET;
-  if (secret && (!isProduction || secret.length >= 32)) return secret;
-  return isProduction ? null : "ruang-cerita-dev-secret-2026";
+  if (secret && (process.env.NODE_ENV !== "production" || secret.length >= 32)) return secret;
+  return null;
 }
+
+const isProduction = process.env.NODE_ENV === "production";
 
 function sign(payload: string, secret: string): string {
   return crypto

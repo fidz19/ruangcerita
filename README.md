@@ -2,13 +2,13 @@
 
 Student counseling portal and BK follow-up panel built with Next.js.
 
-Run locally with `npm run dev`. The demo staff credentials appear only outside production.
+Run locally with `npm run dev`. Configure `BK_ADMIN_PIN` and `BK_SESSION_SECRET` to enable staff login.
 
 ## Production setup
 
-Set `BK_BU_SARI_PIN`, `BK_PAK_BUDI_PIN`, `BK_BU_RINA_PIN`, and
-`BK_ADMIN_PIN` to distinct random values at least 12 characters long. Set
+Set `BK_ADMIN_PIN` to a random value at least 12 characters long and
 `BK_SESSION_SECRET` to a random value at least 32 characters long. Production
-login is disabled when a required value is missing, too short, or shared.
+admin login is disabled when either value is missing or too short. Add counselor
+accounts from the admin panel after deployment.
 
-Run one server with persistent disk mounted at the project working directory. Tickets and articles live in `.data/ruangcerita.json`; back up this file. The in-process submission limit trusts `X-Real-IP` or `X-Forwarded-For` from the server's reverse proxy.
+Run one server with persistent disk mounted at the project working directory. Tickets, articles, counselor accounts, and offline service information live in `.data/ruangcerita.json`; back up this file. The repository starts with no tickets or articles and only the admin account. The in-process submission limit trusts `X-Real-IP` or `X-Forwarded-For` from the server's reverse proxy.

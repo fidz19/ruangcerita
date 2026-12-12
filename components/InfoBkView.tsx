@@ -18,6 +18,7 @@ import { PortalChrome } from "./PortalChrome";
 export function InfoBkView() {
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [counselors, setCounselors] = useState<Counselor[]>(COUNSELORS);
+  const [offlineInfo, setOfflineInfo] = useState(SCHOOL_BK_INFO);
 
   useEffect(() => {
     let active = true;
@@ -35,6 +36,18 @@ export function InfoBkView() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/offline-info")
+      .then(async (res) => {
+        if (!active || !res.ok) return;
+        const data = await res.json();
+        setOfflineInfo((current) => ({ ...current, ...data }));
+      })
+      .catch(() => {});
+    return () => { active = false; };
   }, []);
 
   const piketCounselors = counselors.filter((c) => c.role === "konselor");
@@ -122,7 +135,7 @@ export function InfoBkView() {
                     aria-hidden="true"
                   />
                   <span>
-                    <strong>Ruang BK:</strong> {SCHOOL_BK_INFO.roomLocation}
+                    <strong>Ruang BK:</strong> {offlineInfo.roomLocation}
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
@@ -132,12 +145,12 @@ export function InfoBkView() {
                   />
                   <span>
                     <strong>Kotak Curhat Fisik:</strong>{" "}
-                    {SCHOOL_BK_INFO.dropBoxLocations.join(" & ")}
+                    {offlineInfo.dropBoxLocations.join(" & ")}
                   </span>
                 </li>
               </ul>
               <p className="text-xs sm:text-sm leading-relaxed text-[var(--rc-text-muted)]">
-                {SCHOOL_BK_INFO.offlineNote}
+                {offlineInfo.offlineNote}
               </p>
             </div>
           </div>

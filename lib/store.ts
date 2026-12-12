@@ -1,8 +1,6 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { get as getBlob, put as putBlob } from "@vercel/blob";
-import { COUNSELORS, INITIAL_ARTICLES, INITIAL_TICKETS } from "./seed";
+import { SCHOOL_BK_INFO } from "./seed";
+import { getSupabaseAdmin } from "./supabase";
 import {
   CommMethod,
   CounselingMode,
@@ -10,126 +8,133 @@ import {
   EducationArticle,
   ProblemCategory,
   PublicTicketStatus,
+  SchoolBkInfo,
+  StaffRole,
   StoredCounselor,
   Ticket,
   TicketStatus,
+  TimelineEvent,
 } from "./types";
 
-interface StoreState {
-  tickets: Ticket[];
-  articles: EducationArticle[];
-  counselors: StoredCounselor[];
+interface CounselorRow {
+  id: string;
+  name: string;
+  role: StaffRole;
+  role_label: string;
+  schedule: string;
+  whatsapp: string;
+  email: string;
+  room: string;
+  is_custom: boolean;
+  password_hash: string | null;
 }
 
-const DATA_DIR = process.env.VERCEL
-  ? path.join("/tmp", "ruangcerita-data")
-  : path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "ruangcerita.json");
-const BLOB_PATH = "ruangcerita-state.json";
-
-let memoryFallback: StoreState | null = null;
-
-function hasBlobConfig(): boolean {
-  return Boolean(
-    process.env.BLOB_READ_WRITE_TOKEN ||
-      (process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN)
-  );
+interface TicketRow {
+  code: string;
+  student_name: string;
+  student_class: string;
+  category: ProblemCategory;
+  story: string;
+  counseling_mode: CounselingMode;
+  comm_method: CommMethod;
+  contact_info: string;
+  preferred_time: string;
+  status: TicketStatus;
+  assigned_to: string | null;
+  scheduled_info: string | null;
+  internal_notes: string;
+  timeline: TimelineEvent[] | null;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
-function createInitialState(): StoreState {
+interface ArticleRow {
+  id: string;
+  slug: string;
+  category: ProblemCategory;
+  title: string;
+  summary: string;
+  read_time: string;
+  steps: string[] | null;
+  body: string;
+  published: boolean;
+  updated_at: string;
+}
+
+interface SchoolBkInfoRow {
+  id: string;
+  room_location: string;
+  drop_box_locations: string[] | null;
+  offline_note: string;
+  services: SchoolBkInfo["services"] | null;
+  emergency_contacts: SchoolBkInfo["emergencyContacts"] | null;
+}
+
+function mapCounselorRow(row: CounselorRow): StoredCounselor {
   return {
-    tickets: structuredClone(INITIAL_TICKETS),
-    articles: structuredClone(INITIAL_ARTICLES),
-    counselors: structuredClone(COUNSELORS),
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    roleLabel: row.role_label,
+    schedule: row.schedule,
+    whatsapp: row.whatsapp,
+    email: row.email,
+    room: row.room,
+    isCustom: row.is_custom,
+    passwordHash: row.password_hash ?? undefined,
   };
 }
 
-function normalizeLoadedState(raw: Partial<StoreState>): StoreState {
+function mapTicketRow(row: TicketRow): Ticket {
   return {
-    tickets: Array.isArray(raw.tickets)
-      ? raw.tickets
-      : structuredClone(INITIAL_TICKETS),
-    articles: Array.isArray(raw.articles)
-      ? raw.articles
-      : structuredClone(INITIAL_ARTICLES),
-    counselors: Array.isArray(raw.counselors)
-      ? raw.counselors
-      : structuredClone(COUNSELORS),
+    code: row.code,
+    studentName: row.student_name,
+    studentClass: row.student_class,
+    category: row.category,
+    story: row.story,
+    counselingMode: row.counseling_mode,
+    commMethod: row.comm_method,
+    contactInfo: row.contact_info,
+    preferredTime: row.preferred_time,
+    status: row.status,
+    assignedTo: row.assigned_to,
+    scheduledInfo: row.scheduled_info,
+    internalNotes: row.internal_notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    timeline: Array.isArray(row.timeline) ? row.timeline : [],
+    isDemo: row.is_demo,
   };
 }
 
-async function readState(): Promise<StoreState> {
-  if (hasBlobConfig()) {
-    try {
-      const result = await getBlob(BLOB_PATH, {
-        access: "private",
-        useCache: false,
-      });
-      if (result && result.statusCode === 200 && result.stream) {
-        const rawText = await new Response(result.stream).text();
-        const parsed = JSON.parse(rawText) as Partial<StoreState>;
-        if (parsed && typeof parsed === "object") {
-          memoryFallback = normalizeLoadedState(parsed);
-          return memoryFallback;
-        }
-      }
-      const initial = createInitialState();
-      await writeState(initial);
-      return initial;
-    } catch {
-      // Fall through to local/memory fallback if Blob call fails temporarily
-    }
-  }
-
-  try {
-    if (fs.existsSync(DATA_FILE)) {
-      const parsed: unknown = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        Array.isArray((parsed as StoreState).tickets) &&
-        Array.isArray((parsed as StoreState).articles)
-      ) {
-        memoryFallback = normalizeLoadedState(parsed as Partial<StoreState>);
-        return memoryFallback;
-      }
-    }
-  } catch {
-    // Fall back to in-memory seed if filesystem read fails
-  }
-
-  if (!memoryFallback) {
-    memoryFallback = createInitialState();
-    await writeState(memoryFallback);
-  }
-  return memoryFallback;
+function mapArticleRow(row: ArticleRow): EducationArticle {
+  return {
+    id: row.id,
+    slug: row.slug,
+    category: row.category,
+    title: row.title,
+    summary: row.summary,
+    readTime: row.read_time,
+    steps: Array.isArray(row.steps) ? row.steps : [],
+    body: row.body,
+    published: row.published,
+    updatedAt: row.updated_at,
+  };
 }
 
-async function writeState(state: StoreState): Promise<void> {
-  memoryFallback = state;
-
-  if (hasBlobConfig()) {
-    try {
-      await putBlob(BLOB_PATH, JSON.stringify(state, null, 2), {
-        access: "private",
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        contentType: "application/json",
-      });
-      return;
-    } catch {
-      // Fall back to local disk if Blob write fails
-    }
-  }
-
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const temporaryFile = `${DATA_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(temporaryFile, JSON.stringify(state, null, 2), "utf8");
-    fs.renameSync(temporaryFile, DATA_FILE);
-  } catch {
-    // Keep memoryFallback updated on read-only filesystems
-  }
+function mapSchoolBkInfoRow(row: SchoolBkInfoRow): SchoolBkInfo {
+  return {
+    roomLocation: row.room_location,
+    dropBoxLocations: Array.isArray(row.drop_box_locations)
+      ? row.drop_box_locations
+      : SCHOOL_BK_INFO.dropBoxLocations,
+    offlineNote: row.offline_note,
+    services: Array.isArray(row.services) ? row.services : SCHOOL_BK_INFO.services,
+    emergencyContacts: Array.isArray(row.emergency_contacts)
+      ? row.emergency_contacts
+      : SCHOOL_BK_INFO.emergencyContacts,
+  };
 }
 
 export function sanitizeCounselor(c: StoredCounselor): Counselor {
@@ -166,16 +171,75 @@ export function verifyPasswordHash(password: string, stored: string): boolean {
 }
 
 export async function listCounselors(): Promise<Counselor[]> {
-  const state = await readState();
-  return state.counselors.map(sanitizeCounselor);
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("counselors")
+    .select("*")
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    throw new Error(`Gagal memuat data konselor: ${error.message}`);
+  }
+  return ((data ?? []) as CounselorRow[]).map((row) =>
+    sanitizeCounselor(mapCounselorRow(row))
+  );
+}
+
+export async function getSchoolBkInfo(): Promise<SchoolBkInfo> {
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("school_bk_info")
+    .select("*")
+    .eq("id", "default")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Gagal memuat info layanan BK: ${error.message}`);
+  }
+  if (!data) {
+    return structuredClone(SCHOOL_BK_INFO);
+  }
+  return mapSchoolBkInfoRow(data as SchoolBkInfoRow);
+}
+
+export async function updateOfflineInfo(
+  patch: Pick<SchoolBkInfo, "roomLocation" | "dropBoxLocations" | "offlineNote">
+): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const current = await getSchoolBkInfo();
+  const { error } = await supabase.from("school_bk_info").upsert(
+    {
+      id: "default",
+      room_location: patch.roomLocation,
+      drop_box_locations: patch.dropBoxLocations,
+      offline_note: patch.offlineNote,
+      services: current.services,
+      emergency_contacts: current.emergencyContacts,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "id" }
+  );
+
+  if (error) {
+    throw new Error(`Gagal menyimpan info layanan offline: ${error.message}`);
+  }
 }
 
 export async function getStoredCounselorById(
   id: string | null
 ): Promise<StoredCounselor | undefined> {
   if (!id) return undefined;
-  const state = await readState();
-  return state.counselors.find((c) => c.id === id);
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("counselors")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Gagal memuat konselor: ${error.message}`);
+  }
+  return data ? mapCounselorRow(data as CounselorRow) : undefined;
 }
 
 export async function getCounselorById(
@@ -196,7 +260,7 @@ export interface CreateCounselorInput {
 export async function createCounselor(
   input: CreateCounselorInput
 ): Promise<Counselor> {
-  const state = await readState();
+  const supabase = getSupabaseAdmin();
   const baseSlug = input.name
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, "")
@@ -204,28 +268,44 @@ export async function createCounselor(
     .replace(/\s+/g, "-")
     .slice(0, 28);
   let id = baseSlug || "guru-bk";
-  const existingIds = new Set(state.counselors.map((c) => c.id));
-  if (existingIds.has(id)) {
-    id = `${id}-${crypto.randomInt(100, 999)}`;
+
+  const { data: existing, error: listErr } = await supabase
+    .from("counselors")
+    .select("id");
+  if (listErr) {
+    throw new Error(`Gagal memeriksa ID konselor: ${listErr.message}`);
+  }
+  const existingIds = new Set(
+    ((existing ?? []) as { id: string }[]).map((c) => c.id)
+  );
+  while (existingIds.has(id)) {
+    id = `${baseSlug || "guru-bk"}-${crypto.randomBytes(4).toString("hex")}`;
   }
 
-  const created: StoredCounselor = {
+  const rowToInsert: CounselorRow = {
     id,
     name: input.name.trim(),
     role: "konselor",
-    roleLabel: "Konselor BK",
+    role_label: "Konselor BK",
     schedule:
       input.schedule?.trim() || "Senin - Jumat • Sesuai Jadwal Konseling",
     whatsapp: normalizeWhatsappNumber(input.whatsapp),
     email: `${id}@sekolah.example.id`,
     room: input.room?.trim() || "Ruang Konseling BK (Gedung Utama Lt. 1)",
-    isCustom: true,
-    passwordHash: hashPassword(input.password),
+    is_custom: true,
+    password_hash: hashPassword(input.password),
   };
 
-  state.counselors.push(created);
-  await writeState(state);
-  return sanitizeCounselor(created);
+  const { data, error } = await supabase
+    .from("counselors")
+    .insert(rowToInsert)
+    .select("*")
+    .single();
+
+  if (error) {
+    throw new Error(`Gagal membuat akun konselor: ${error.message}`);
+  }
+  return sanitizeCounselor(mapCounselorRow(data as CounselorRow));
 }
 
 export interface UpdateCounselorInput {
@@ -240,39 +320,42 @@ export async function updateCounselor(
   id: string,
   patch: UpdateCounselorInput
 ): Promise<Counselor | undefined> {
-  const state = await readState();
-  const idx = state.counselors.findIndex((c) => c.id === id);
-  if (idx === -1) return undefined;
+  const current = await getStoredCounselorById(id);
+  if (!current) return undefined;
 
-  const current = state.counselors[idx];
-  const updated: StoredCounselor = {
-    ...current,
-    name: patch.name?.trim() || current.name,
-    whatsapp: patch.whatsapp
-      ? normalizeWhatsappNumber(patch.whatsapp)
-      : current.whatsapp,
-    schedule: patch.schedule?.trim() || current.schedule,
-    room: patch.room?.trim() || current.room,
-    passwordHash: patch.password
-      ? hashPassword(patch.password)
-      : current.passwordHash,
-  };
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("counselors")
+    .update({
+      name: patch.name?.trim() || current.name,
+      whatsapp: patch.whatsapp
+        ? normalizeWhatsappNumber(patch.whatsapp)
+        : current.whatsapp,
+      schedule: patch.schedule?.trim() || current.schedule,
+      room: patch.room?.trim() || current.room,
+      password_hash: patch.password
+        ? hashPassword(patch.password)
+        : (current.passwordHash ?? null),
+    })
+    .eq("id", id)
+    .select("*")
+    .single();
 
-  state.counselors[idx] = updated;
-  await writeState(state);
-  return sanitizeCounselor(updated);
+  if (error) {
+    throw new Error(`Gagal memperbarui konselor: ${error.message}`);
+  }
+  return sanitizeCounselor(mapCounselorRow(data as CounselorRow));
 }
 
 export async function deleteCounselor(id: string): Promise<boolean> {
-  const state = await readState();
-  const target = state.counselors.find((c) => c.id === id);
+  const target = await getStoredCounselorById(id);
   if (!target || target.role === "admin") return false;
 
-  state.counselors = state.counselors.filter((c) => c.id !== id);
-  state.tickets = state.tickets.map((t) =>
-    t.assignedTo === id ? { ...t, assignedTo: null } : t
-  );
-  await writeState(state);
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase.from("counselors").delete().eq("id", id);
+  if (error) {
+    throw new Error(`Gagal menghapus konselor: ${error.message}`);
+  }
   return true;
 }
 
@@ -292,33 +375,45 @@ export function formatShortWib(isoString: string): string {
 }
 
 export async function listTickets(): Promise<Ticket[]> {
-  const state = await readState();
-  return [...state.tickets].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new Error(`Gagal memuat daftar tiket: ${error.message}`);
+  }
+  return ((data ?? []) as TicketRow[]).map(mapTicketRow);
 }
 
 export async function getTicketByCode(
   code: string
 ): Promise<Ticket | undefined> {
   const normalized = code.trim().toUpperCase();
-  const state = await readState();
-  return state.tickets.find((t) => t.code.toUpperCase() === normalized);
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("*")
+    .eq("code", normalized)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Gagal memuat tiket: ${error.message}`);
+  }
+  return data ? mapTicketRow(data as TicketRow) : undefined;
 }
 
 export async function getPublicTicketByCode(
   code: string
 ): Promise<PublicTicketStatus | undefined> {
-  const state = await readState();
-  const normalized = code.trim().toUpperCase();
-  const ticket = state.tickets.find(
-    (t) => t.code.toUpperCase() === normalized
-  );
+  const ticket = await getTicketByCode(code);
   if (!ticket) return undefined;
 
   const counselor = ticket.assignedTo
-    ? state.counselors.find((c) => c.id === ticket.assignedTo)
+    ? await getCounselorById(ticket.assignedTo)
     : undefined;
+
   return {
     code: ticket.code,
     category: ticket.category,
@@ -347,51 +442,59 @@ export interface CreateTicketInput {
 }
 
 export async function createTicket(input: CreateTicketInput): Promise<Ticket> {
-  const state = await readState();
-  const existingCodes = new Set(state.tickets.map((t) => t.code.toUpperCase()));
-  let code = "";
-  for (let i = 0; i < 30; i++) {
-    const num = crypto.randomInt(1000, 10000);
-    const candidate = `RC-${num}`;
-    if (!existingCodes.has(candidate)) {
-      code = candidate;
-      break;
-    }
-  }
-  if (!code) {
-    code = `RC-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
-  }
-
+  const supabase = getSupabaseAdmin();
   const now = new Date().toISOString();
-  const ticket: Ticket = {
-    code,
-    studentName: input.studentName.trim(),
-    studentClass: input.studentClass.trim(),
-    category: input.category,
-    story: input.story.trim(),
-    counselingMode: input.counselingMode,
-    commMethod: input.commMethod,
-    contactInfo: input.contactInfo.trim(),
-    preferredTime: input.preferredTime.trim(),
-    status: "Baru Masuk",
-    assignedTo: null,
-    scheduledInfo: null,
-    internalNotes: "",
-    createdAt: now,
-    updatedAt: now,
-    isDemo: false,
-    timeline: [
-      {
-        status: "Baru Masuk",
-        note: `Laporan diterima sistem • ${formatShortWib(now)}`,
-        at: now,
-      },
-    ],
-  };
+  const initialTimeline: TimelineEvent[] = [
+    {
+      status: "Baru Masuk",
+      note: `Laporan diterima sistem • ${formatShortWib(now)}`,
+      at: now,
+    },
+  ];
 
-  state.tickets.unshift(ticket);
-  await writeState(state);
-  return ticket;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const code =
+      attempt < 10
+        ? `RC-${crypto.randomInt(1000, 10000)}`
+        : `RC-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+
+    const { data, error } = await supabase
+      .from("tickets")
+      .insert({
+        code,
+        student_name: input.studentName.trim(),
+        student_class: input.studentClass.trim(),
+        category: input.category,
+        story: input.story.trim(),
+        counseling_mode: input.counselingMode,
+        comm_method: input.commMethod,
+        contact_info: input.contactInfo.trim(),
+        preferred_time: input.preferredTime.trim(),
+        status: "Baru Masuk",
+        assigned_to: null,
+        scheduled_info: null,
+        internal_notes: "",
+        timeline: initialTimeline,
+        is_demo: false,
+        created_at: now,
+        updated_at: now,
+      })
+      .select("*")
+      .single();
+
+    if (!error && data) {
+      return mapTicketRow(data as TicketRow);
+    }
+
+    // Retry only on primary-key collision (PostgreSQL unique_violation 23505)
+    if (error && error.code === "23505") {
+      continue;
+    }
+
+    throw new Error(`Gagal membuat tiket: ${error?.message ?? "Unknown error"}`);
+  }
+
+  throw new Error("Gagal menghasilkan kode tiket unik. Silakan coba lagi.");
 }
 
 export interface UpdateTicketInput {
@@ -405,17 +508,21 @@ export async function updateTicket(
   code: string,
   patch: UpdateTicketInput
 ): Promise<Ticket | undefined> {
-  const state = await readState();
-  const idx = state.tickets.findIndex(
-    (t) => t.code.toUpperCase() === code.trim().toUpperCase()
-  );
-  if (idx === -1) return undefined;
+  const current = await getTicketByCode(code);
+  if (!current) return undefined;
 
-  const current = state.tickets[idx];
   const now = new Date().toISOString();
   const nextStatus = patch.status ?? current.status;
   const nextAssigned =
     patch.assignedTo !== undefined ? patch.assignedTo : current.assignedTo;
+
+  const counselor = nextAssigned
+    ? await getCounselorById(nextAssigned)
+    : undefined;
+  if (nextAssigned !== null && !counselor) {
+    throw new Error("Assigned counselor does not exist.");
+  }
+
   const nextSchedule =
     patch.scheduledInfo !== undefined
       ? patch.scheduledInfo
@@ -426,9 +533,6 @@ export async function updateTicket(
       : current.internalNotes;
 
   const timeline = [...current.timeline];
-  const counselor = nextAssigned
-    ? state.counselors.find((c) => c.id === nextAssigned)
-    : undefined;
 
   if (nextStatus !== current.status || nextAssigned !== current.assignedTo) {
     let note = `Status diperbarui ke ${nextStatus} • ${formatShortWib(now)}`;
@@ -442,7 +546,9 @@ export async function updateTicket(
       note = `Ditugaskan ke ${counselor.name} • ${formatShortWib(now)}`;
     }
 
-    const existingIdx = timeline.findIndex((item) => item.status === nextStatus);
+    const existingIdx = timeline.findIndex(
+      (item) => item.status === nextStatus
+    );
     if (existingIdx !== -1 && nextStatus === current.status) {
       timeline[existingIdx] = { status: nextStatus, note, at: now };
     } else {
@@ -450,26 +556,45 @@ export async function updateTicket(
     }
   }
 
-  const updated: Ticket = {
-    ...current,
-    status: nextStatus,
-    assignedTo: nextAssigned,
-    scheduledInfo: nextSchedule,
-    internalNotes: nextNotes,
-    updatedAt: now,
-    timeline,
-  };
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("tickets")
+    .update({
+      status: nextStatus,
+      assigned_to: nextAssigned,
+      scheduled_info: nextSchedule,
+      internal_notes: nextNotes,
+      updated_at: now,
+      timeline,
+    })
+    .eq("code", current.code)
+    .select("*")
+    .single();
 
-  state.tickets[idx] = updated;
-  await writeState(state);
-  return updated;
+  if (error) {
+    throw new Error(`Gagal memperbarui tiket: ${error.message}`);
+  }
+  return mapTicketRow(data as TicketRow);
 }
 
 export async function listArticles(
   includeUnpublished = false
 ): Promise<EducationArticle[]> {
-  const state = await readState();
-  return state.articles.filter((a) => includeUnpublished || a.published);
+  const supabase = getSupabaseAdmin();
+  let query = supabase
+    .from("articles")
+    .select("*")
+    .order("updated_at", { ascending: false });
+
+  if (!includeUnpublished) {
+    query = query.eq("published", true);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(`Gagal memuat artikel: ${error.message}`);
+  }
+  return ((data ?? []) as ArticleRow[]).map(mapArticleRow);
 }
 
 export async function createOrUpdateArticle(
@@ -477,7 +602,7 @@ export async function createOrUpdateArticle(
     id?: string;
   }
 ): Promise<EducationArticle> {
-  const state = await readState();
+  const supabase = getSupabaseAdmin();
   const now = new Date().toISOString();
   const slugBase = article.title
     .toLowerCase()
@@ -485,45 +610,78 @@ export async function createOrUpdateArticle(
     .trim()
     .replace(/\s+/g, "-");
 
+  const cleanSteps = article.steps.filter((s) => s.trim().length > 0);
+
   if (article.id) {
-    const idx = state.articles.findIndex((a) => a.id === article.id);
-    if (idx !== -1) {
-      const updated: EducationArticle = {
-        ...state.articles[idx],
-        ...article,
-        id: article.id,
-        slug: slugBase || state.articles[idx].slug,
-        updatedAt: now,
-      };
-      state.articles[idx] = updated;
-      await writeState(state);
-      return updated;
+    const { data: existing, error: findErr } = await supabase
+      .from("articles")
+      .select("id, slug")
+      .eq("id", article.id)
+      .maybeSingle();
+
+    if (findErr) {
+      throw new Error(`Gagal memeriksa artikel: ${findErr.message}`);
+    }
+
+    if (existing) {
+      const { data, error } = await supabase
+        .from("articles")
+        .update({
+          slug: slugBase || (existing as { slug: string }).slug,
+          category: article.category,
+          title: article.title.trim(),
+          summary: article.summary.trim(),
+          read_time: article.readTime.trim() || "3 menit baca",
+          steps: cleanSteps,
+          body: article.body.trim(),
+          published: article.published,
+          updated_at: now,
+        })
+        .eq("id", article.id)
+        .select("*")
+        .single();
+
+      if (error) {
+        throw new Error(`Gagal memperbarui artikel: ${error.message}`);
+      }
+      return mapArticleRow(data as ArticleRow);
     }
   }
 
-  const created: EducationArticle = {
-    id: `art-${Date.now().toString(36)}`,
-    slug: slugBase || `artikel-${Date.now().toString(36)}`,
-    category: article.category,
-    title: article.title.trim(),
-    summary: article.summary.trim(),
-    readTime: article.readTime.trim() || "3 menit baca",
-    steps: article.steps.filter((s) => s.trim().length > 0),
-    body: article.body.trim(),
-    published: article.published,
-    updatedAt: now,
-  };
+  const id = `art-${Date.now().toString(36)}`;
+  const { data, error } = await supabase
+    .from("articles")
+    .insert({
+      id,
+      slug: slugBase || `artikel-${Date.now().toString(36)}`,
+      category: article.category,
+      title: article.title.trim(),
+      summary: article.summary.trim(),
+      read_time: article.readTime.trim() || "3 menit baca",
+      steps: cleanSteps,
+      body: article.body.trim(),
+      published: article.published,
+      updated_at: now,
+    })
+    .select("*")
+    .single();
 
-  state.articles.unshift(created);
-  await writeState(state);
-  return created;
+  if (error) {
+    throw new Error(`Gagal membuat artikel: ${error.message}`);
+  }
+  return mapArticleRow(data as ArticleRow);
 }
 
 export async function deleteArticle(id: string): Promise<boolean> {
-  const state = await readState();
-  const next = state.articles.filter((a) => a.id !== id);
-  if (next.length === state.articles.length) return false;
-  state.articles = next;
-  await writeState(state);
-  return true;
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase
+    .from("articles")
+    .delete()
+    .eq("id", id)
+    .select("id");
+
+  if (error) {
+    throw new Error(`Gagal menghapus artikel: ${error.message}`);
+  }
+  return Array.isArray(data) && data.length > 0;
 }

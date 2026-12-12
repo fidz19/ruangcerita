@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { readLimitedJson } from "@/lib/request";
 import { getAuthenticatedStaff } from "@/lib/auth";
-import { getTicketByCode, updateTicket } from "@/lib/store";
+import { getTicketByCode, listCounselors, updateTicket } from "@/lib/store";
 import { TicketStatus } from "@/lib/types";
 
 const VALID_STATUSES: TicketStatus[] = [
@@ -44,7 +45,7 @@ export async function PATCH(
   }
 
   try {
-    const body = (await request.json()) as {
+    const body = (await readLimitedJson(request, 8 * 1024)) as {
       status?: TicketStatus;
       assignedTo?: string | null;
       scheduledInfo?: string | null;
@@ -54,6 +55,24 @@ export async function PATCH(
     if (body.status && !VALID_STATUSES.includes(body.status)) {
       return NextResponse.json(
         { error: "Status tiket tidak valid." },
+        { status: 400 }
+      );
+    }
+    if (body.assignedTo !== undefined && body.assignedTo !== null) {
+      const counselors = await listCounselors();
+      if (!counselors.some((counselor) => counselor.id === body.assignedTo)) {
+        return NextResponse.json(
+          { error: "Guru BK yang dipilih tidak ditemukan." },
+          { status: 400 }
+        );
+      }
+    }
+    if (
+      (body.scheduledInfo !== undefined && body.scheduledInfo !== null && (typeof body.scheduledInfo !== "string" || body.scheduledInfo.length > 300)) ||
+      (body.internalNotes !== undefined && (typeof body.internalNotes !== "string" || body.internalNotes.length > 5000))
+    ) {
+      return NextResponse.json(
+        { error: "Jadwal atau catatan melebihi batas panjang." },
         { status: 400 }
       );
     }

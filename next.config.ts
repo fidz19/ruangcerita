@@ -2,16 +2,20 @@ import os from "node:os";
 import type { NextConfig } from "next";
 
 function getLocalNetworkIps(): string[] {
-  const ips: string[] = [];
-  const nets = os.networkInterfaces();
-  for (const iface of Object.values(nets)) {
-    for (const addr of iface ?? []) {
-      if (addr.family === "IPv4" && !addr.internal) {
-        ips.push(addr.address);
+  try {
+    const ips: string[] = [];
+    const nets = os.networkInterfaces();
+    for (const iface of Object.values(nets)) {
+      for (const addr of iface ?? []) {
+        if (addr.family === "IPv4" && !addr.internal) {
+          ips.push(addr.address);
+        }
       }
     }
+    return ips;
+  } catch {
+    return [];
   }
-  return ips;
 }
 
 const nextConfig: NextConfig = {

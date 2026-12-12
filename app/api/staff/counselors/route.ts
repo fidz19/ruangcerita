@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readLimitedJson } from "@/lib/request";
 import { getAuthenticatedStaff } from "@/lib/auth";
 import {
   createCounselor,
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as {
+    const body = (await readLimitedJson(request, 16 * 1024)) as {
       name?: string;
       password?: string;
       whatsapp?: string;
@@ -42,9 +43,12 @@ export async function POST(request: Request) {
       room?: string;
     };
 
-    const name = String(body.name ?? "").trim();
-    const password = String(body.password ?? "").trim();
-    const whatsapp = String(body.whatsapp ?? "").trim();
+    if (typeof body.name !== "string" || typeof body.password !== "string" || typeof body.whatsapp !== "string") {
+      return NextResponse.json({ error: "Data guru BK tidak valid." }, { status: 400 });
+    }
+    const name = body.name.trim();
+    const password = body.password.trim();
+    const whatsapp = body.whatsapp.trim();
     const digitsOnly = whatsapp.replace(/\D/g, "");
 
     if (name.length < 2 || name.length > 80) {
@@ -64,6 +68,9 @@ export async function POST(request: Request) {
         { error: "Nomor WhatsApp guru tidak valid (9 sampai 16 digit)." },
         { status: 400 }
       );
+    }
+    if ((body.schedule?.length ?? 0) > 200 || (body.room?.length ?? 0) > 200) {
+      return NextResponse.json({ error: "Jadwal atau lokasi maksimal 200 karakter." }, { status: 400 });
     }
 
     const counselor = await createCounselor({
@@ -99,7 +106,7 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as {
+    const body = (await readLimitedJson(request, 16 * 1024)) as {
       id?: string;
       name?: string;
       password?: string;
@@ -114,6 +121,15 @@ export async function PATCH(request: Request) {
         { error: "ID guru diperlukan." },
         { status: 400 }
       );
+    }
+    if (
+      (body.name !== undefined && (typeof body.name !== "string" || body.name.trim().length < 2 || body.name.trim().length > 80)) ||
+      (body.password !== undefined && (typeof body.password !== "string" || body.password.trim().length < 6 || body.password.trim().length > 64)) ||
+      (body.whatsapp !== undefined && typeof body.whatsapp !== "string") ||
+      (body.schedule !== undefined && (typeof body.schedule !== "string" || body.schedule.length > 200)) ||
+      (body.room !== undefined && (typeof body.room !== "string" || body.room.length > 200))
+    ) {
+      return NextResponse.json({ error: "Data guru BK tidak valid." }, { status: 400 });
     }
 
     if (body.password && body.password.trim().length < 6) {

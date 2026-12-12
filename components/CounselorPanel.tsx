@@ -16,6 +16,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  MapPin,
   Menu,
   MessageCircle,
   Moon,
@@ -29,19 +30,20 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { COUNSELORS } from "@/lib/seed";
+import { COUNSELORS, SCHOOL_BK_INFO } from "@/lib/seed";
 import {
   Counselor,
   EducationArticle,
   PROBLEM_CATEGORIES,
   ProblemCategory,
+  SchoolBkInfo,
   Ticket,
   TicketStatus,
 } from "@/lib/types";
 import { StatusBadge } from "./StatusBadge";
 import { useTheme } from "./ThemeProvider";
 
-type StaffTab = "laporan" | "jadwal" | "rekap" | "edukasi" | "guru";
+type StaffTab = "laporan" | "jadwal" | "rekap" | "edukasi" | "guru" | "offline";
 
 const CATEGORIES: ("Semua" | ProblemCategory)[] = [
   "Semua",
@@ -347,7 +349,7 @@ export function CounselorPanel() {
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   // Login form state
-  const [selectedCounselorId, setSelectedCounselorId] = useState("bu-sari");
+  const [selectedCounselorId, setSelectedCounselorId] = useState("koordinator-bk");
   const [pin, setPin] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -392,6 +394,9 @@ export function CounselorPanel() {
   const [editingGuruId, setEditingGuruId] = useState<string | null>(null);
   const [editGuruWhatsapp, setEditGuruWhatsapp] = useState("");
   const [editGuruPassword, setEditGuruPassword] = useState("");
+  const [offlineInfo, setOfflineInfo] = useState<Pick<SchoolBkInfo, "roomLocation" | "dropBoxLocations" | "offlineNote">>(SCHOOL_BK_INFO);
+  const [savingOfflineInfo, setSavingOfflineInfo] = useState(false);
+  const [offlineInfoMessage, setOfflineInfoMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -481,6 +486,36 @@ export function CounselorPanel() {
       setArticles(data.articles);
     }
   }, []);
+
+  useEffect(() => {
+    if (!staff || staff.role !== "admin") return;
+    fetch("/api/staff/offline-info")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        setOfflineInfo((current) => ({ ...current, ...data }));
+      })
+      .catch(() => {});
+  }, [staff]);
+
+  async function handleSaveOfflineInfo(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingOfflineInfo(true);
+    setOfflineInfoMessage(null);
+    try {
+      const res = await fetch("/api/staff/offline-info", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(offlineInfo),
+      });
+      const data = await res.json() as { error?: string };
+      setOfflineInfoMessage({ ok: res.ok, text: res.ok ? "Informasi layanan offline berhasil disimpan." : data.error || "Gagal menyimpan." });
+    } catch {
+      setOfflineInfoMessage({ ok: false, text: "Gagal terhubung ke server." });
+    } finally {
+      setSavingOfflineInfo(false);
+    }
+  }
 
   useEffect(() => {
     if (!staff) return;
@@ -818,25 +853,6 @@ export function CounselorPanel() {
               </button>
             </form>
 
-            {process.env.NODE_ENV !== "production" && (
-              <div className="mt-5 rounded-2xl border border-[var(--rc-border)] bg-[var(--rc-surface-tint)]/50 p-3.5 text-xs text-[var(--rc-text-muted)] space-y-1">
-                <p className="font-bold text-[var(--rc-text)]">
-                  Kredensial Uji Coba (Simulasi)
-                </p>
-                <p>
-                  PIN Konselor (Bu Sari / Pak Budi / Bu Rina):{" "}
-                  <code className="font-mono font-bold text-[var(--rc-primary)]">
-                    bk2026
-                  </code>
-                </p>
-                <p>
-                  PIN Administrator BK:{" "}
-                  <code className="font-mono font-bold text-[var(--rc-primary)]">
-                    admin2026
-                  </code>
-                </p>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -855,7 +871,10 @@ export function CounselorPanel() {
     { id: "rekap", label: "Rekap Statistik", icon: BarChart3 },
     { id: "edukasi", label: "Kelola Edukasi", icon: BookOpen },
     ...(staff.role === "admin"
-      ? [{ id: "guru" as const, label: "Kelola Guru BK", icon: Users }]
+      ? [
+          { id: "guru" as const, label: "Kelola Guru BK", icon: Users },
+          { id: "offline" as const, label: "Layanan Offline", icon: MapPin },
+        ]
       : []),
   ];
 
@@ -1720,6 +1739,38 @@ export function CounselorPanel() {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {activeTab === "offline" && staff.role === "admin" && (
+          <div className="mx-auto max-w-3xl space-y-5">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--rc-text)]">Kelola Layanan Offline</h1>
+              <p className="text-sm text-[var(--rc-text-muted)]">Informasi ini tampil di halaman Info BK untuk siswa.</p>
+            </div>
+            {offlineInfoMessage && (
+              <p role={offlineInfoMessage.ok ? "status" : "alert"} className={`rounded-xl border p-3 text-sm font-semibold ${offlineInfoMessage.ok ? "border-[#6ee7b7] bg-[var(--rc-success-bg)] text-[var(--rc-success-text)]" : "border-[var(--rc-danger-border)] bg-[var(--rc-danger-bg)] text-[var(--rc-danger-text)]"}`}>
+                {offlineInfoMessage.text}
+              </p>
+            )}
+            <form onSubmit={handleSaveOfflineInfo} className="space-y-4 rounded-3xl border border-[var(--rc-border)] bg-[var(--rc-surface)] p-5">
+              <div>
+                <label htmlFor="offline-room" className="block text-xs font-bold text-[var(--rc-text)]">Lokasi Ruang BK</label>
+                <input id="offline-room" required maxLength={200} value={offlineInfo.roomLocation} onChange={(e) => setOfflineInfo({ ...offlineInfo, roomLocation: e.target.value })} className="mt-1 h-11 w-full rounded-xl border border-[var(--rc-border)] bg-[var(--rc-bg)] px-3 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="offline-boxes" className="block text-xs font-bold text-[var(--rc-text)]">Lokasi Kotak Curhat Fisik</label>
+                <p className="mt-1 text-xs text-[var(--rc-text-muted)]">Satu lokasi per baris, maksimal 10 lokasi.</p>
+                <textarea id="offline-boxes" required rows={4} value={offlineInfo.dropBoxLocations.join("\n")} onChange={(e) => setOfflineInfo({ ...offlineInfo, dropBoxLocations: e.target.value.split("\n") })} className="mt-1 w-full rounded-xl border border-[var(--rc-border)] bg-[var(--rc-bg)] p-3 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="offline-note" className="block text-xs font-bold text-[var(--rc-text)]">Petunjuk Layanan Offline</label>
+                <textarea id="offline-note" required maxLength={1000} rows={4} value={offlineInfo.offlineNote} onChange={(e) => setOfflineInfo({ ...offlineInfo, offlineNote: e.target.value })} className="mt-1 w-full rounded-xl border border-[var(--rc-border)] bg-[var(--rc-bg)] p-3 text-sm" />
+              </div>
+              <button type="submit" disabled={savingOfflineInfo} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--rc-primary)] px-5 text-sm font-bold text-white hover:bg-[var(--rc-primary-hover)] disabled:opacity-60">
+                {savingOfflineInfo ? "Menyimpan..." : "Simpan Informasi Offline"}
+              </button>
+            </form>
           </div>
         )}
       </main>
